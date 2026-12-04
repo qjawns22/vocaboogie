@@ -1,4 +1,5 @@
 import { resolveApiKey } from "../compose-feedback/route.ts";
+import { isOwner, isSameOrigin } from "../../../lib/owner-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -50,15 +51,8 @@ function parseEntries(value: unknown) {
 }
 
 export async function POST(request: Request) {
-  if (request.headers.get("oai-authenticated-user-id")) {
-    try {
-      const { getChatGPTUser } = await import("../../chatgpt-auth");
-      if (!await getChatGPTUser()) return reply({ error: "로그인이 필요합니다." }, 401);
-    } catch {
-      return reply({ error: "인증을 확인할 수 없습니다." }, 401);
-    }
-  }
-
+  if (!await isOwner()) return reply({ error: "로그인이 필요합니다." }, 401);
+  if (!isSameOrigin(request)) return reply({ error: "잘못된 요청입니다." }, 403);
   const apiKey = resolveApiKey(request);
   if (!apiKey) return reply({ error: "Gemini API 키가 설정되지 않았습니다." }, 400);
 

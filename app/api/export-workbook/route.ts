@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { isOwner, isSameOrigin } from "../../../lib/owner-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +16,8 @@ function validWords(value: unknown): value is Word[] {
 }
 
 export async function POST(request: Request) {
-  if (request.headers.get("oai-authenticated-user-id")) {
-    try {
-      const { getChatGPTUser } = await import("../../chatgpt-auth");
-      if (!await getChatGPTUser()) return Response.json({ error: "로그인이 필요합니다." }, { status: 401 });
-    } catch { return Response.json({ error: "인증을 확인할 수 없습니다." }, { status: 401 }); }
-  }
+  if (!await isOwner()) return Response.json({ error: "로그인이 필요합니다." }, { status: 401 });
+  if (!isSameOrigin(request)) return Response.json({ error: "잘못된 요청입니다." }, { status: 403 });
   let words: unknown;
   try {
     const body = await request.text();

@@ -534,6 +534,41 @@
     var changed = draftRows.filter(function (row) { return row.correction || row.meaningFilled; }).length;
     byId("reviewSummary").textContent = draftRows.length + "개 단어를 찾았어요" + (changed ? " · 교정/뜻 보완 " + changed + "개" : "") + ". 확인 후 단어장에 추가해 주세요.";
   }
+  var tesseractLoading = null;
+  function loadLocalOcr() {
+    if (window.Tesseract) return Promise.resolve(window.Tesseract);
+    if (!tesseractLoading) tesseractLoading = new Promise(function (resolve, reject) {
+      var script = document.createElement("script");
+      script.src = "/legacy/tesseract.min.js";
+      script.onload = function () { window.Tesseract ? resolve(window.Tesseract) : reject(new Error("로컬 문자 인식 도구를 불러오지 못했어요.")); };
+      script.onerror = function () { reject(new Error("로컬 문자 인식 도구를 불러오지 못했어요.")); };
+      document.body.appendChild(script);
+    }).catch(function (error) { tesseractLoading = null; throw error; });
+    return tesseractLoading;
+  }
+  function localDraftRows(text) {
+    return parseText(text).map(function (row) {
+      var curated = CURATED_BY_TERM.get(normalizeTerm(row.term));
+      return {
+        term: curated && curated.term || row.term,
+        meaning: row.meaning || curated && curated.meaning || "",
+        example: curated && curated.example || "",
+        extraExamples: []
+      };
+    });
+  }
+  async function recognizePhotoLocally(file) {
+    var tesseract = await loadLocalOcr();
+    var worker = await tesseract.createWorker("eng", 1, {
+      workerPath: "/legacy/tesseract-worker.min.js",
+      langPath: "/legacy/ocr/lang",
+      corePath: "/legacy/ocr/core"
+    });
+    try {
+      var result = await worker.recognize(file);
+      return String(result && result.data && result.data.text || "").trim();
+    } finally { await worker.terminate(); }
+  }
   function showPhotoPreviews(files) {
     var holder = byId("photoPreviews");
     photoUrls = files.map(function (file) { return URL.createObjectURL(file); });
@@ -570,6 +605,7 @@
     byId("exportDraftButton").disabled = true;
     renderDraft();
     var entries = [];
+    var localRows = [];
     var failures = [];
     var prepared = [];
     for (var i = 0; i < files.length; i++) {
@@ -607,11 +643,26 @@
         if (importVersion !== photoImportVersion) return;
         entries.push.apply(entries, result.entries);
         showGeminiEntries(entries);
+        draftRows.push.apply(draftRows, localRows);
+        renderDraft();
       } catch (error) {
         if (importVersion !== photoImportVersion) return;
         console.error("Gemini photo import failed", error);
-        failures.push(prepared[j].original.name);
-        toast(prepared[j].position + "번째 사진 분석 실패: " + (error.message || "다시 시도해 주세요."));
+        try {
+          byId("ocrProgressText").textContent = prepared[j].position + "/" + files.length + "번째 사진에서 글자를 읽는 중…";
+          var recognized = await recognizePhotoLocally(prepared[j].image);
+          if (importVersion !== photoImportVersion) return;
+          var rows = localDraftRows(recognized);
+          if (!rows.length) throw new Error("영어 단어를 찾지 못했어요.");
+          localRows.push.apply(localRows, rows);
+          draftRows.push.apply(draftRows, rows);
+          byId("ocrText").value = draftRows.map(function (row) { return row.term + (row.meaning ? " : " + row.meaning : ""); }).join("\n");
+          renderDraft();
+          toast("AI 분석 한도가 부족해 사진의 영문을 기기에서 읽었어요. 뜻과 예문을 확인해 주세요.");
+        } catch (localError) {
+          failures.push(prepared[j].original.name);
+          toast(prepared[j].position + "번째 사진 분석 실패: " + (localError.message || error.message || "다시 시도해 주세요."));
+        }
       }
     }
     if (importVersion === photoImportVersion) {
@@ -1212,7 +1263,12 @@
         var result = await response.json();
         if (!response.ok) throw new Error(result.error || "목록 분석에 실패했어요.");
         showGeminiEntries(result.entries);
-      } catch (error) { toast(error.message || "목록 분석에 실패했어요."); }
+      } catch (error) {
+        draftRows = localDraftRows(typedText);
+        renderDraft();
+        byId("reviewSummary").textContent = draftRows.length + "개 단어를 정리했어요. 뜻과 예문을 확인해 주세요.";
+        toast(draftRows.length ? "AI 분석 없이 목록을 정리했어요." : (error.message || "목록 분석에 실패했어요."));
+      }
       finally { byId("ocrProgress").hidden = true; }
     });
     byId("addDraftRow").addEventListener("click", function () { collectDraftInputs(); draftRows.push({ term: "", meaning: "", example: "" }); renderDraft(); byId("draftBody").lastElementChild.querySelector("input").focus(); });

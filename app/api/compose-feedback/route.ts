@@ -1,3 +1,5 @@
+import { isOwner, isSameOrigin } from "../../../lib/owner-auth";
+
 let cfEnv: { GEMINI_API_KEY?: string; GEMINI_MODEL?: string } = {};
 try {
   const workers = await import("cloudflare:workers");
@@ -239,6 +241,7 @@ async function requestGemini(
 }
 
 export async function GET(request: Request) {
+  if (!await isOwner()) return reply({ error: "로그인이 필요합니다." }, 401);
   const apiKey = resolveApiKey(request);
   const hasServerKey = Boolean(
     cfEnv?.GEMINI_API_KEY?.trim() ||
@@ -255,16 +258,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const isChatGPTEnv = Boolean(request.headers.get("oai-authenticated-user-id"));
-  if (isChatGPTEnv) {
-    try {
-      const { getChatGPTUser } = await import("../../chatgpt-auth");
-      const user = await getChatGPTUser();
-      if (!user) return reply({ error: "로그인이 필요합니다." }, 401);
-    } catch {
-      return reply({ error: "인증을 확인할 수 없습니다." }, 401);
-    }
-  }
+  if (!await isOwner()) return reply({ error: "로그인이 필요합니다." }, 401);
+  if (!isSameOrigin(request)) return reply({ error: "잘못된 요청입니다." }, 403);
 
   const apiKey = resolveApiKey(request);
   if (!apiKey) {
