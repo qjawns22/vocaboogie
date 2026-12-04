@@ -111,6 +111,26 @@ img{max-width:100%}
 .mistake-example span{display:block;color:#91a090;font-size:9px;font-weight:800;margin-bottom:4px}
 .mistake-example p{margin:0;color:#425a47;font-size:12px;line-height:1.6}
 .study-result-actions{display:flex;justify-content:center;gap:9px;flex-wrap:wrap}
+.review-quiz-entry{margin-top:12px}
+.review-quiz-button{border:1px solid #d7e4d1;border-radius:8px;background:#f7faf5;color:#527453;padding:6px 10px;font-size:10px;font-weight:700;line-height:1.3}
+.review-quiz-button:hover{background:#ebf4e7;border-color:#b9d3ae}
+.review-quiz-manage{text-align:left}
+.review-quiz-manage>h2,.review-quiz-manage>p{text-align:center}
+.review-quiz-form{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:9px;margin:27px 0 24px}
+.review-quiz-form label{display:grid;gap:6px;color:#5c765f;font-size:10px;font-weight:800}
+.review-quiz-form input{min-width:0;width:100%;height:42px;border:1px solid #dce6d8;border-radius:9px;padding:0 11px;background:#fff;font-size:12px}
+.review-quiz-form .btn{min-height:42px;margin:0;padding:0 15px}
+.review-quiz-list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:17px;border-top:1px solid #e6ece3;font-size:12px}
+.review-quiz-list{list-style:none;margin:10px 0 0;padding:0;max-height:270px;overflow:auto}
+.review-quiz-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 3px;border-bottom:1px solid #edf1eb}
+.review-quiz-list li span{display:flex;flex-direction:column;gap:3px;font-size:12px}
+.review-quiz-list li small{color:#829184;font-size:10px}
+.review-quiz-list li button{border:0;background:transparent;color:#9ca99c;font-size:18px}
+.review-quiz-empty{text-align:center;margin:20px 0!important}
+.review-quiz-footer{margin-top:20px;text-align:center}
+.review-quiz-actions{display:flex;justify-content:center;align-items:center;gap:9px;flex-wrap:wrap;margin-top:22px}
+.review-quiz-card .answer-form{margin-top:24px}
+@media(max-width:600px){.review-quiz-form{grid-template-columns:1fr 1fr}.review-quiz-form .btn{grid-column:1/-1}.review-quiz-card .answer-form{flex-direction:column}}
 .word-date-group{display:grid;gap:10px}
 .word-date-group+.word-date-group{margin-top:20px}
 .word-date-heading{display:flex;align-items:center;gap:10px;padding:7px 3px 5px;border-bottom:1px solid var(--line)}

@@ -37,6 +37,8 @@
   var wordCalendarMonth = null;
   var currentPage = "home";
   var study = null;
+  var reviewQuizOpen = false;
+  var reviewQuizSession = null;
   var compose = null;
   var GEMINI_STORAGE_KEY = "vocabooki_gemini_api_key";
   var serverGeminiAvailable = false;
@@ -160,13 +162,14 @@
       }
       return {
         words: Array.isArray(saved.words) ? saved.words : [],
+        reviewQuizWords: Array.isArray(saved.reviewQuizWords) ? saved.reviewQuizWords : [],
         wrongNotes: Array.isArray(saved.wrongNotes) ? saved.wrongNotes.filter(function (note) { return note && typeof note === "object"; }) : [],
         day: saved.day || "",
         dayAnswers: Number(saved.dayAnswers) || 0,
         curatedSeeded: saved.curatedSeeded === true
       };
     } catch (e) {
-      return { words: [], wrongNotes: [], day: "", dayAnswers: 0, curatedSeeded: false };
+      return { words: [], reviewQuizWords: [], wrongNotes: [], day: "", dayAnswers: 0, curatedSeeded: false };
     }
   }
   var syncReady = false, syncVersion = 0, syncUserId = "", syncBase = null, syncTimer = null, syncBusy = false, syncDirty = false, pendingExampleSync = false;
@@ -179,6 +182,7 @@
   function normalizeCloud(value) {
     return {
       words: Array.isArray(value && value.words) ? value.words : [],
+      reviewQuizWords: Array.isArray(value && value.reviewQuizWords) ? value.reviewQuizWords : [],
       wrongNotes: Array.isArray(value && value.wrongNotes) ? value.wrongNotes : [],
       day: value && typeof value.day === "string" ? value.day : "",
       dayAnswers: Number(value && value.dayAnswers) || 0,
@@ -213,6 +217,7 @@
   function mergeStates(remote, local, base) {
     var combined = normalizeCloud(remote);
     combined.words = mergeRecords(combined.words, local.words, base && base.words, "id");
+    combined.reviewQuizWords = mergeRecords(combined.reviewQuizWords, local.reviewQuizWords, base && base.reviewQuizWords, "id");
     combined.wrongNotes = mergeRecords(combined.wrongNotes, local.wrongNotes, base && base.wrongNotes, "wordId");
     if (!base || local.day !== base.day || local.dayAnswers !== base.dayAnswers) {
       if (combined.day === local.day) combined.dayAnswers = Math.max(combined.dayAnswers, local.dayAnswers);
@@ -230,6 +235,7 @@
       if (old && !Array.isArray(w.extraExamples) && extraExamples(old).some(function (entry) { return entry.english; })) inheritedExamples = true;
       return old ? Object.assign(old, w) : w;
     });
+    state.reviewQuizWords = next.reviewQuizWords;
     state.wrongNotes = next.wrongNotes;
     state.day = next.day; state.dayAnswers = next.dayAnswers; state.curatedSeeded = next.curatedSeeded;
     var needsExampleSync = enrichExtraExamples() || inheritedExamples;
@@ -237,6 +243,7 @@
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 서버에 저장됨 */ }
     renderDashboard();
     if (currentPage === "words") renderWords();
+    if (currentPage === "study" && reviewQuizOpen) renderStudy();
     if (currentPage === "mistakes") renderWrongNotes();
     if (needsExampleSync && syncReady) { pendingExampleSync = false; persist(); }
   }
@@ -911,6 +918,8 @@
     return arr;
   }
   function startStudy(dateKey) {
+    reviewQuizOpen = false;
+    reviewQuizSession = null;
     var selected = dateKey == null ? state.words : state.words.filter(function (word) { return wordDateKey(word) === dateKey; });
     if (!selected.length) { go("words"); toast("선택한 날짜에 단어가 없어요."); return; }
     var now = Date.now();
@@ -927,10 +936,32 @@
     if (word.meaning) return "type";
     return "memory";
   }
+  function renderReviewQuiz() {
+    var shell = byId("studyShell");
+    var back = '<button type="button" class="review-quiz-button" data-review-quiz-back>← 학습하기로 돌아가기</button>';
+    if (reviewQuizSession) {
+      var quiz = reviewQuizSession;
+      if (quiz.index >= quiz.pool.length) {
+        shell.innerHTML = '<div class="study-result"><span class="kicker">REVIEW QUIZ</span><h2>복습을 마쳤어요!</h2><p>' + quiz.pool.length + '문제 중 ' + quiz.correct + '문제를 맞혔어요.</p><div class="review-quiz-actions"><button type="button" class="btn btn-dark" data-review-quiz-start>다시 풀기 →</button><button type="button" class="review-quiz-button" data-review-quiz-list>단어 목록</button>' + back + '</div></div>';
+        return;
+      }
+      var item = quiz.pool[quiz.index];
+      shell.innerHTML = '<div class="study-card review-quiz-card"><div class="study-head"><span>Review Quiz</span><span>' + (quiz.index + 1) + ' / ' + quiz.pool.length + '</span></div><div class="study-progress"><span style="width:' + Math.round(quiz.index / quiz.pool.length * 100) + '%"></span></div><p class="question-prompt">이 단어의 뜻을 적어 주세요.</p><h2 class="question-word">' + escapeHtml(item.term) + '</h2>' + (quiz.feedback ? '<div class="feedback' + (quiz.feedback.correct ? '' : ' wrong') + '">' + (quiz.feedback.correct ? '정답이에요!' : '다시 기억해 봐요.') + '<small>정답: ' + escapeHtml(item.meaning) + '</small></div><div class="review-quiz-actions"><button type="button" class="btn btn-dark" data-review-quiz-next>다음 →</button></div>' : '<form id="reviewQuizAnswerForm" class="answer-form"><input name="answer" aria-label="단어의 뜻" placeholder="뜻을 입력해 주세요" autocomplete="off" required><button type="submit" class="btn btn-dark">확인 →</button></form>') + '</div>';
+      return;
+    }
+    var rows = state.reviewQuizWords.map(function (item) {
+      return '<li><span><strong>' + escapeHtml(item.term) + '</strong><small>' + escapeHtml(item.meaning) + '</small></span><button type="button" data-review-quiz-delete="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.term) + ' 삭제">×</button></li>';
+    }).join('');
+    shell.innerHTML = '<div class="study-welcome review-quiz-manage"><span class="kicker">REVIEW QUIZ</span><h2>Review Quiz</h2><p>복습할 단어와 뜻을 직접 추가해 주세요.</p><form id="reviewQuizAddForm" class="review-quiz-form"><label>영단어<input name="term" placeholder="예: curiosity" autocomplete="off" required></label><label>뜻<input name="meaning" placeholder="예: 호기심" autocomplete="off" required></label><button type="submit" class="btn btn-dark">추가</button></form><div class="review-quiz-list-heading"><strong>등록한 단어 ' + state.reviewQuizWords.length + '개</strong>' + (state.reviewQuizWords.length ? '<button type="button" class="review-quiz-button" data-review-quiz-start>퀴즈 시작 →</button>' : '') + '</div>' + (rows ? '<ul class="review-quiz-list">' + rows + '</ul>' : '<p class="review-quiz-empty">아직 등록된 단어가 없어요.</p>') + '<div class="review-quiz-footer">' + back + '</div></div>';
+  }
   function renderStudy() {
     var shell = byId("studyShell");
+    if (reviewQuizOpen && !study) {
+      renderReviewQuiz();
+      return;
+    }
     if (!state.words.length) {
-      shell.innerHTML = '<div class="study-welcome"><div class="study-graphic">▧</div><h2>단어를 먼저 모아 주세요</h2><p>사진 또는 엑셀을 올리면 바로 학습을 시작할 수 있어요.</p><button class="btn btn-dark" data-nav="import">단어 가져오기 →</button></div>';
+      shell.innerHTML = '<div class="study-welcome"><div class="study-graphic">▧</div><h2>단어를 먼저 모아 주세요</h2><p>사진 또는 엑셀을 올리면 바로 학습을 시작할 수 있어요.</p><button class="btn btn-dark" data-nav="import">단어 가져오기 →</button><div class="review-quiz-entry"><button type="button" class="review-quiz-button" data-review-quiz>Review Quiz →</button></div></div>';
       return;
     }
     if (!study) {
@@ -940,7 +971,7 @@
         var label = entry[0] === "unknown" ? "날짜 정보 없음" : entry[0];
         return '<button type="button" data-study-date="' + entry[0] + '"><strong>' + escapeHtml(label) + '</strong><span>' + entry[1] + '개 단어 →</span></button>';
       }).join("");
-      shell.innerHTML = '<div class="study-welcome"><div class="study-graphic">✦</div><span class="kicker">READY FOR A QUICK ROUND?</span><h2>오늘의 단어를 만나볼까요?</h2><p>전체 학습은 최대 30문제예요.<br>날짜를 고르면 그날의 단어를 전부 공부할 수 있어요.</p><button class="btn btn-dark" data-study-start>전체 단어 학습 →</button><div class="study-small">단어장 ' + state.words.length + '개 · 틀린 문제는 오답노트에 모여요</div><div class="study-date-picker"><h3>날짜별로 학습하기</h3><div class="study-date-grid">' + dateButtons + '</div></div></div>';
+      shell.innerHTML = '<div class="study-welcome"><div class="study-graphic">✦</div><span class="kicker">READY FOR A QUICK ROUND?</span><h2>오늘의 단어를 만나볼까요?</h2><p>전체 학습은 최대 30문제예요.<br>날짜를 고르면 그날의 단어를 전부 공부할 수 있어요.</p><button class="btn btn-dark" data-study-start>전체 단어 학습 →</button><div class="study-small">단어장 ' + state.words.length + '개 · 틀린 문제는 오답노트에 모여요</div><div class="review-quiz-entry"><button type="button" class="review-quiz-button" data-review-quiz>Review Quiz →</button></div><div class="study-date-picker"><h3>날짜별로 학습하기</h3><div class="study-date-grid">' + dateButtons + '</div></div></div>';
       return;
     }
     if (study.index >= study.pool.length) {
@@ -1261,6 +1292,21 @@
     byId("exportButton").addEventListener("click", function () { exportWorkbook(false); });
     byId("exportDraftButton").addEventListener("click", function () { exportWorkbook(true); });
     byId("studyShell").addEventListener("click", function (e) {
+      if (e.target.closest("[data-review-quiz]")) { reviewQuizOpen = true; renderStudy(); return; }
+      if (e.target.closest("[data-review-quiz-back]")) { reviewQuizOpen = false; reviewQuizSession = null; renderStudy(); return; }
+      if (e.target.closest("[data-review-quiz-list]")) { reviewQuizSession = null; renderStudy(); return; }
+      if (e.target.closest("[data-review-quiz-start]")) {
+        if (!state.reviewQuizWords.length) return;
+        reviewQuizSession = { pool: shuffle(state.reviewQuizWords), index: 0, correct: 0, feedback: null };
+        renderStudy(); return;
+      }
+      if (e.target.closest("[data-review-quiz-next]")) { reviewQuizSession.index++; reviewQuizSession.feedback = null; renderStudy(); return; }
+      var reviewDelete = e.target.closest("[data-review-quiz-delete]");
+      if (reviewDelete) {
+        if (!confirm("이 단어를 Review Quiz에서 삭제할까요?")) return;
+        state.reviewQuizWords = state.reviewQuizWords.filter(function (item) { return item.id !== reviewDelete.getAttribute("data-review-quiz-delete"); });
+        persist(); renderStudy(); return;
+      }
       var dateButton = e.target.closest("[data-study-date]");
       if (dateButton) { startStudy(dateButton.getAttribute("data-study-date")); return; }
       if (e.target.closest("[data-study-all]")) { study = null; renderStudy(); return; }
@@ -1276,6 +1322,25 @@
       if (e.target.closest("[data-study-next]")) advanceStudy();
     });
     byId("studyShell").addEventListener("submit", function (e) {
+      if (e.target.id === "reviewQuizAddForm") {
+        e.preventDefault();
+        var term = e.target.elements.term.value.trim();
+        var meaning = e.target.elements.meaning.value.trim();
+        if (!term || !meaning) return;
+        if (state.reviewQuizWords.some(function (item) { return normalizeTerm(item.term) === normalizeTerm(term); })) { toast("이미 등록된 단어예요."); return; }
+        state.reviewQuizWords.push({ id: "review-" + Date.now() + "-" + Math.random().toString(36).slice(2), term: term, meaning: meaning });
+        persist(); renderStudy(); byId("reviewQuizAddForm").elements.term.focus(); return;
+      }
+      if (e.target.id === "reviewQuizAnswerForm") {
+        e.preventDefault();
+        if (!reviewQuizSession || reviewQuizSession.feedback) return;
+        var response = e.target.elements.answer.value;
+        var expected = reviewQuizSession.pool[reviewQuizSession.index].meaning;
+        var correct = normalizeTerm(response) === normalizeTerm(expected);
+        if (correct) reviewQuizSession.correct++;
+        reviewQuizSession.feedback = { correct: correct };
+        renderStudy(); return;
+      }
       if (e.target.id !== "answerForm") return;
       e.preventDefault();
       var submittedAnswer = byId("answerInput").value.trim();
