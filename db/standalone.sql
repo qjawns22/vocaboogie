@@ -4,3 +4,9 @@ CREATE TABLE IF NOT EXISTS vocab_states (
   version INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  blocked_until INTEGER NOT NULL DEFAULT 0
+);
