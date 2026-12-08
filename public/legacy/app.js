@@ -243,7 +243,7 @@
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 서버에 저장됨 */ }
     renderDashboard();
     if (currentPage === "words") renderWords();
-    if (currentPage === "study" && reviewQuizOpen) renderStudy();
+    if (currentPage === "study" && reviewQuizOpen && !reviewQuizSession) renderReviewQuizWords();
     if (currentPage === "mistakes") renderWrongNotes();
     if (needsExampleSync && syncReady) { pendingExampleSync = false; persist(); }
   }
@@ -987,6 +987,17 @@
     if (word.meaning) return "type";
     return "memory";
   }
+  function renderReviewQuizWords() {
+    var shell = byId("studyShell");
+    var heading = shell.querySelector(".review-quiz-list-heading");
+    var list = shell.querySelector(".review-quiz-words");
+    if (!heading || !list) return;
+    heading.innerHTML = '<strong>등록한 단어 ' + state.reviewQuizWords.length + '개</strong>' + (state.reviewQuizWords.length ? '<button type="button" class="review-quiz-button" data-review-quiz-start>퀴즈 시작 →</button>' : '');
+    var rows = state.reviewQuizWords.map(function (item) {
+      return '<li><span><strong>' + escapeHtml(item.term) + '</strong><small>' + escapeHtml(item.meaning) + '</small></span><button type="button" data-review-quiz-delete="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.term) + ' 삭제">×</button></li>';
+    }).join('');
+    list.innerHTML = rows ? '<ul class="review-quiz-list">' + rows + '</ul>' : '<p class="review-quiz-empty">아직 등록된 단어가 없어요.</p>';
+  }
   function renderReviewQuiz() {
     var shell = byId("studyShell");
     var back = '<button type="button" class="review-quiz-button" data-review-quiz-back>← 학습하기로 돌아가기</button>';
@@ -997,13 +1008,12 @@
         return;
       }
       var item = quiz.pool[quiz.index];
-      shell.innerHTML = '<div class="study-card review-quiz-card"><div class="study-head"><span>Review Quiz</span><span>' + (quiz.index + 1) + ' / ' + quiz.pool.length + '</span></div><div class="study-progress"><span style="width:' + Math.round(quiz.index / quiz.pool.length * 100) + '%"></span></div><p class="question-prompt">이 단어의 뜻을 적어 주세요.</p><h2 class="question-word">' + escapeHtml(item.term) + '</h2>' + (quiz.feedback ? '<div class="feedback' + (quiz.feedback.correct ? '' : ' wrong') + '">' + (quiz.feedback.correct ? '정답이에요!' : '다시 기억해 봐요.') + '<small>정답: ' + escapeHtml(item.meaning) + '</small></div><div class="review-quiz-actions"><button type="button" class="btn btn-dark" data-review-quiz-next>다음 →</button></div>' : '<form id="reviewQuizAnswerForm" class="answer-form"><input name="answer" aria-label="단어의 뜻" placeholder="뜻을 입력해 주세요" autocomplete="off" required><button type="submit" class="btn btn-dark">확인 →</button></form>') + '</div>';
+      shell.innerHTML = '<div class="study-card review-quiz-card"><div class="study-head"><span>Review Quiz</span><span>' + (quiz.index + 1) + ' / ' + quiz.pool.length + '</span></div><div class="study-progress"><span style="width:' + Math.round(quiz.index / quiz.pool.length * 100) + '%"></span></div><p class="question-prompt">이 뜻에 맞는 영단어를 적어 주세요.</p><h2 class="question-word">' + escapeHtml(item.meaning) + '</h2>' + (quiz.feedback ? '<div class="feedback' + (quiz.feedback.correct ? '' : ' wrong') + '">' + (quiz.feedback.correct ? '정답이에요!' : '다시 기억해 봐요.') + '<small>정답: ' + escapeHtml(item.term) + '</small></div><div class="review-quiz-actions"><button type="button" class="btn btn-dark" data-review-quiz-next>다음 →</button></div>' : '<form id="reviewQuizAnswerForm" class="answer-form"><input name="answer" aria-label="영단어 정답" placeholder="영단어를 입력해 주세요" autocomplete="off" autocapitalize="off" spellcheck="false" required><button type="submit" class="btn btn-dark">확인 →</button></form>') + '</div>';
+      if (!quiz.feedback) shell.querySelector('#reviewQuizAnswerForm input').focus();
       return;
     }
-    var rows = state.reviewQuizWords.map(function (item) {
-      return '<li><span><strong>' + escapeHtml(item.term) + '</strong><small>' + escapeHtml(item.meaning) + '</small></span><button type="button" data-review-quiz-delete="' + escapeHtml(item.id) + '" aria-label="' + escapeHtml(item.term) + ' 삭제">×</button></li>';
-    }).join('');
-    shell.innerHTML = '<div class="study-welcome review-quiz-manage"><span class="kicker">REVIEW QUIZ</span><h2>Review Quiz</h2><p>복습할 단어와 뜻을 직접 추가해 주세요.</p><form id="reviewQuizAddForm" class="review-quiz-form"><label>영단어<input name="term" placeholder="예: curiosity" autocomplete="off" required></label><label>뜻<input name="meaning" placeholder="예: 호기심" autocomplete="off" required></label><button type="submit" class="btn btn-dark">추가</button></form><div class="review-quiz-list-heading"><strong>등록한 단어 ' + state.reviewQuizWords.length + '개</strong>' + (state.reviewQuizWords.length ? '<button type="button" class="review-quiz-button" data-review-quiz-start>퀴즈 시작 →</button>' : '') + '</div>' + (rows ? '<ul class="review-quiz-list">' + rows + '</ul>' : '<p class="review-quiz-empty">아직 등록된 단어가 없어요.</p>') + '<div class="review-quiz-footer">' + back + '</div></div>';
+    shell.innerHTML = '<div class="study-welcome review-quiz-manage"><span class="kicker">REVIEW QUIZ</span><h2>Review Quiz</h2><p>복습할 단어와 뜻을 직접 추가해 주세요.</p><form id="reviewQuizAddForm" class="review-quiz-form"><label>영단어<input name="term" placeholder="예: curiosity" autocomplete="off" required></label><label>뜻<input name="meaning" placeholder="예: 호기심" autocomplete="off" required></label><button type="submit" class="btn btn-dark">추가</button></form><div class="review-quiz-list-heading"></div><div class="review-quiz-words"></div><div class="review-quiz-footer">' + back + '</div></div>';
+    renderReviewQuizWords();
   }
   function renderStudy() {
     var shell = byId("studyShell");
@@ -1221,6 +1231,13 @@
         return;
       }
       if (e.key !== "Enter" || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      if (reviewQuizOpen && reviewQuizSession && reviewQuizSession.feedback && reviewQuizSession.index < reviewQuizSession.pool.length && byId("page-study").classList.contains("active")) {
+        e.preventDefault();
+        reviewQuizSession.index++;
+        reviewQuizSession.feedback = null;
+        renderStudy();
+        return;
+      }
       if (!study || !study.feedback || !byId("page-study").classList.contains("active")) return;
       if (e.target instanceof Element && e.target.closest("a, button, input, textarea, select, [contenteditable]")) return;
       e.preventDefault();
@@ -1361,7 +1378,7 @@
       if (reviewDelete) {
         if (!confirm("이 단어를 Review Quiz에서 삭제할까요?")) return;
         state.reviewQuizWords = state.reviewQuizWords.filter(function (item) { return item.id !== reviewDelete.getAttribute("data-review-quiz-delete"); });
-        persist(); renderStudy(); return;
+        persist(); renderReviewQuizWords(); return;
       }
       var dateButton = e.target.closest("[data-study-date]");
       if (dateButton) { startStudy(dateButton.getAttribute("data-study-date")); return; }
@@ -1385,13 +1402,14 @@
         if (!term || !meaning) return;
         if (state.reviewQuizWords.some(function (item) { return normalizeTerm(item.term) === normalizeTerm(term); })) { toast("이미 등록된 단어예요."); return; }
         state.reviewQuizWords.push({ id: "review-" + Date.now() + "-" + Math.random().toString(36).slice(2), term: term, meaning: meaning });
-        persist(); renderStudy(); byId("reviewQuizAddForm").elements.term.focus(); return;
+        e.target.reset();
+        persist(); renderReviewQuizWords(); e.target.elements.term.focus(); return;
       }
       if (e.target.id === "reviewQuizAnswerForm") {
         e.preventDefault();
         if (!reviewQuizSession || reviewQuizSession.feedback) return;
         var response = e.target.elements.answer.value;
-        var expected = reviewQuizSession.pool[reviewQuizSession.index].meaning;
+        var expected = reviewQuizSession.pool[reviewQuizSession.index].term;
         var correct = normalizeTerm(response) === normalizeTerm(expected);
         if (correct) reviewQuizSession.correct++;
         reviewQuizSession.feedback = { correct: correct };
