@@ -247,8 +247,9 @@
     if (currentPage === "mistakes") renderWrongNotes();
     if (needsExampleSync && syncReady) { pendingExampleSync = false; persist(); }
   }
-  async function cloudRequest(method, data) {
-    var response = await fetch("/api/sync", { method: method, credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
+  async function cloudRequest(method, data, sinceVersion) {
+    var url = sinceVersion == null ? "/api/sync" : "/api/sync?since=" + encodeURIComponent(sinceVersion);
+    var response = await fetch(url, { method: method, credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: data ? JSON.stringify(data) : undefined });
     if (!response.ok) { var error = new Error("동기화 요청 실패"); error.status = response.status; throw error; }
     return response.json();
   }
@@ -285,7 +286,7 @@
   async function refreshSync() {
     if (!syncReady || syncBusy || syncDirty) return;
     try {
-      var latest = await cloudRequest("GET");
+      var latest = await cloudRequest("GET", null, syncVersion);
       if (latest.version > syncVersion) {
         syncVersion = latest.version;
         syncBase = cloneState(latest.state);
