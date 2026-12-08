@@ -5,9 +5,6 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 export default defineConfig({
   server: {
     host: "127.0.0.1",
-    ...(process.env.CODEX_SANDBOX === "seatbelt"
-      ? { watch: { useFsEvents: false, usePolling: true } }
-      : {}),
   },
   plugins: [
     vinext(),
